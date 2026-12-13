@@ -35,6 +35,10 @@
   .qr svg { width: 100%; height: auto; display: block; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   [hidden] { display: none !important; }
+  textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); min-height: 84px; }
+  #sheet h3 { font-size: 17px; margin: 18px 0 2px; } .hint { color: var(--quiet); font-size: 14px; margin: 0 0 6px; }
+  .files li { margin-bottom: 10px; } .files img { max-width: 100%; border-radius: 8px; display: block; margin-top: 6px; }
+  .files button { padding: 4px 10px; font-size: 14px; margin-left: 6px; }
 </style>
 </head>
 <body>
@@ -43,7 +47,7 @@
 <button id="menuBtn" aria-label="Menu" hidden>☰</button>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
 <script>
-// Survival, phone edition (build 202612130152). The library files on this site are encrypted. The key comes only
+// Survival, phone edition (build 202612130326). The library files on this site are encrypted. The key comes only
 // from the owner's QR code (in the link after #, which browsers never send to a server) and is kept on this device.
 "use strict";
 const $ = id => document.getElementById(id);
@@ -94,12 +98,76 @@ async function menu() {
   const updated = localStorage.getItem("sv-updated");
   let html = `<h2>Survival</h2><p class="quiet">Saved on this device${updated ? ", updated " + updated : ""}. Works with no internet.
     Opening it while online fetches the newest copy for next time.</p>`;
+  html += `<p><button id="homeBtn">My Home</button></p>`;
   if (O) html += `<p><button id="shareBtn">Share with family</button></p>`;
   if (!standalone) html += INSTALL;
   html += `<p class="quiet">Phone edition: the handbook, glossary and supply calculator. Manuals, maps, books and the AI are on the full drive.</p>
     <div class="row"><button class="plain" data-close>Close</button></div>`;
   sheet(html);
   $("shareBtn")?.addEventListener("click", shareQR);
+  $("homeBtn").addEventListener("click", myHome);
+}
+
+// My Home: this family's own plan and files. Kept only on this device (plan in localStorage, files in IndexedDB).
+const HOME = [["people", "Who lives here", "Names, ages, medical needs, medicines and doses, allergies, blood types."],
+  ["meet", "Meeting places", "1) Just outside the house. 2) In the neighborhood. 3) Out of town if the area is evacuated."],
+  ["contacts", "Contacts", "One out-of-area person everyone calls or texts. Doctor, pharmacy, neighbors, schools, work."],
+  ["shutoffs", "Shutoffs", "Where to turn off water, gas and power, and the tool each one needs."],
+  ["supplies", "Supplies and where they are", "Water, food, first aid, fuel, radios, batteries, go-bags."],
+  ["routes", "Ways out", "Two ways out of the area, where you would go, where you would leave a note."],
+  ["roles", "Who does what", "Who picks up the kids, grabs the go-bags, checks on neighbors, handles the animals."],
+  ["papers", "Important papers", "Where IDs, birth certificates, insurance, deeds, prescriptions and cash are kept."],
+  ["animals", "Pets and animals", "Food, medicine, carriers, where they go if you leave."],
+  ["notes", "Other notes", "Radio channels, code words, church or community plans."]];
+const plan = () => { try { return JSON.parse(localStorage.getItem("sv-home") || "{}"); } catch (e) { return {}; } };
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+function db(mode, fn) {  // one IndexedDB transaction on the "files" store; resolves with fn's request result
+  return new Promise((ok, bad) => {
+    const open = indexedDB.open("survival-home", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("files", { keyPath: "name" });
+    open.onerror = () => bad(open.error);
+    open.onsuccess = () => { const t = open.result.transaction("files", mode), r = fn(t.objectStore("files"));
+      t.oncomplete = () => ok(r?.result); t.onerror = () => bad(t.error); };
+  });
+}
+const planText = () => { const p = plan(); return "MY HOME\n\n" + HOME.map(([k, l]) => l.toUpperCase() + "\n" + (p[k] || "-")).join("\n\n"); };
+async function myHome() {
+  navigator.storage?.persist?.().catch(() => {});  // ask the phone not to clear it when space runs low
+  const p = plan(), files = await db("readonly", s => s.getAll()).catch(() => []);
+  sheet(`<h2>My Home</h2><p class="quiet">Your own family plan and files. Saved only on this ${standalone ? "app" : "browser"}; nothing is uploaded.
+    ${standalone ? "" : "<b>Fill it in from the Home Screen app:</b> on iPhone it keeps its own copy, separate from Safari."}</p>
+    <div class="row"><button id="homeShare">Share or print the plan</button></div>` +
+    HOME.map(([k, l, h]) => `<h3>${l}</h3><p class="hint">${h}</p><textarea id="h-${k}" rows="3">${esc(p[k] || "")}</textarea>`).join("") +
+    `<h3>Files</h3><p class="hint">Local maps, photos of IDs and insurance cards, medical lists.</p><ul class="files" id="homeFiles">` +
+    (files.length ? files.map(f => `<li>${esc(f.name)} <small>${(f.size / 1048576).toFixed(1)} MB</small>` +
+      `<button data-open="${esc(f.name)}">Open</button><button class="plain" data-del="${esc(f.name)}">Remove</button></li>`).join("") : "<li>No files yet.</li>") +
+    `</ul><p><button id="homeAdd" type="button">Add files</button><input id="homePick" type="file" multiple hidden></p>
+    <div class="row"><button class="plain" data-close>Close</button></div>`);
+  for (const [k] of HOME) $("h-" + k).addEventListener("input", e => { const q = plan(); q[k] = e.target.value; localStorage.setItem("sv-home", JSON.stringify(q)); });
+  $("homeAdd").addEventListener("click", () => $("homePick").click());
+  $("homePick").addEventListener("change", async e => {
+    for (const f of e.target.files) {
+      let name = f.name, i = 1;
+      while (files.some(x => x.name === name)) name = f.name.replace(/(\.[^.]*)?$/, ` (${++i})$1`);  // never overwrite
+      files.push({ name });
+      await db("readwrite", s => s.put({ name, type: f.type, size: f.size, blob: f }));
+    }
+    myHome();
+  });
+  $("homeShare").addEventListener("click", () => {
+    const text = planText();
+    if (navigator.share) navigator.share({ title: "My Home plan", text }).catch(() => {});
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = "my-home-plan.txt"; a.click(); }
+  });
+  $("homeFiles").addEventListener("click", async e => {
+    const open = e.target.dataset.open, del = e.target.dataset.del;
+    if (del && confirm(`Remove ${del} from this phone?`)) { await db("readwrite", s => s.delete(del)); return myHome(); }
+    if (!open) return;
+    const f = await db("readonly", s => s.get(open)), file = new File([f.blob], f.name, { type: f.type });
+    if (/^image\//.test(f.type)) { e.target.closest("li").insertAdjacentHTML("beforeend", `<img alt="${esc(f.name)}">`); e.target.closest("li").querySelector("img").src = URL.createObjectURL(file); e.target.remove(); }
+    else if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});  // iPhone: opens in Files, Books, Preview…
+    else window.open(URL.createObjectURL(file), "_blank");
+  });
 }
 async function shareQR() {
   try {

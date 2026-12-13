@@ -1,6 +1,6 @@
-// Survival phone edition: keeps the app's own page and icons for offline use (build 202612130152).
+// Survival phone edition: keeps the app's own page and icons for offline use (build 202612130326).
 // The encrypted library files (*.bin) are saved by the page itself, so they pass straight through here.
-const SHELL = "survival-shell-202612130152";
+const SHELL = "survival-shell-202612130326";
 const FILES = ["./", "./icon-180.png", "./icon-512.png"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
