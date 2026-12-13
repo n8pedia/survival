@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Survival">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1f3d2b">
+<meta name="robots" content="noindex, nofollow">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<title>Survival</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f5f1; --ink: #1d1d1b; --quiet: #5d5d58; --card: #fff; --line: #d9d6cc; --accent: #1f3d2b; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151614; --ink: #ecebe6; --quiet: #a3a29b; --card: #1f201d; --line: #34352f; --accent: #8fc79f; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 17px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
+  #book { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  .screen { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 32px) 20px 40px; }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  p { margin: 0 0 14px; } .quiet { color: var(--quiet); font-size: 15px; }
+  input { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+  button { font: inherit; font-weight: 600; padding: 12px 18px; border-radius: 10px; border: 0; background: var(--accent); color: var(--bg); cursor: pointer; }
+  button.plain { background: transparent; color: var(--accent); padding: 12px 4px; }
+  #menuBtn { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); width: 48px; height: 48px; border-radius: 24px; padding: 0;
+             background: var(--accent); color: var(--bg); font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.3); z-index: 2; }
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 3; }
+  #sheet > div { background: var(--card); width: 100%; max-width: 520px; max-height: 92%; overflow: auto; border-radius: 16px 16px 0 0;
+                 padding: 22px 20px calc(env(safe-area-inset-bottom) + 22px); }
+  #sheet h2 { font-size: 20px; margin: 0 0 10px; }
+  #sheet ol { padding-left: 22px; margin: 0 0 14px; } #sheet li { margin-bottom: 8px; }
+  .qr { background: #fff; padding: 8px; border-radius: 12px; width: min(300px, 80vw); margin: 6px auto 14px; }
+  .qr svg { width: 100%; height: auto; display: block; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="msg" class="screen"><h1>Survival</h1><p class="quiet">Opening…</p></div>
+<iframe id="book" title="Survival handbook" hidden></iframe>
+<button id="menuBtn" aria-label="Menu" hidden>☰</button>
+<div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
+<script>
+// Survival, phone edition (build 202612130152). The library files on this site are encrypted. The key comes only
+// from the owner's QR code (in the link after #, which browsers never send to a server) and is kept on this device.
+"use strict";
+const $ = id => document.getElementById(id);
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const hash = new URLSearchParams(location.hash.slice(1));
+for (const n of ["k", "o"]) if (/^[\w-]{43}$/.test(hash.get(n) || "")) localStorage.setItem("sv-" + n, hash.get(n));
+const K = localStorage.getItem("sv-k"), O = localStorage.getItem("sv-o");
+// Keep the key in the address bar: Add to Home Screen saves this address, and the Home Screen app has its own storage.
+if (K && hash.get("k") !== K) history.replaceState(null, "", "#k=" + K + (O ? "&o=" + O : ""));
+
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function decrypt(key, buf) {  // file = 12-byte IV + AES-256-GCM of gzip(text)
+  const k = await crypto.subtle.importKey("raw", unb64(key), "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, k, buf.slice(12));
+  return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+async function getFile(name, key) {
+  // Offline first: open the saved copy at once and fetch a newer one for next time.
+  // A copy that won't open with this key (the owner changed the key) never replaces the saved one.
+  const cache = await caches.open("survival-data"), saved = await cache.match(name);
+  const fresh = fetch(name, { cache: "no-store" }).then(async r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const buf = await r.arrayBuffer(), text = await decrypt(key, buf);
+    await cache.put(name, new Response(buf));
+    localStorage.setItem("sv-updated", new Date().toISOString().slice(0, 10));
+    return text;
+  });
+  if (saved) {
+    fresh.catch(() => {});
+    try { return await decrypt(key, await saved.arrayBuffer()); } catch (e) { /* fall through to the download */ }
+  }
+  return fresh;
+}
+
+function show(html) { $("msg").innerHTML = html; $("msg").hidden = false; }
+function sheet(html) { $("sheetBody").innerHTML = html; $("sheet").hidden = false; $("sheetBody").querySelector("button")?.focus(); }
+function closeSheet() { $("sheet").hidden = true; }
+$("sheet").addEventListener("click", e => { if (e.target === $("sheet") || e.target.closest("[data-close]")) closeSheet(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+
+const INSTALL = `<h2>Keep it on this iPhone</h2><ol>
+  <li>In Safari, tap <b>Share</b> (the square with the arrow).</li>
+  <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+  <li>Open <b>Survival</b> from the Home Screen once while you still have internet. After that it works with no signal.</li></ol>
+  <p class="quiet">On Android: Chrome menu › Add to Home screen.</p>`;
+
+async function menu() {
+  const updated = localStorage.getItem("sv-updated");
+  let html = `<h2>Survival</h2><p class="quiet">Saved on this device${updated ? ", updated " + updated : ""}. Works with no internet.
+    Opening it while online fetches the newest copy for next time.</p>`;
+  if (O) html += `<p><button id="shareBtn">Share with family</button></p>`;
+  if (!standalone) html += INSTALL;
+  html += `<p class="quiet">Phone edition: the handbook, glossary and supply calculator. Manuals, maps, books and the AI are on the full drive.</p>
+    <div class="row"><button class="plain" data-close>Close</button></div>`;
+  sheet(html);
+  $("shareBtn")?.addEventListener("click", shareQR);
+}
+async function shareQR() {
+  try {
+    sheet(await getFile("owner.bin", O) + `<div class="row"><button class="plain" data-close>Close</button></div>`);
+  } catch (e) {
+    sheet(`<h2>Can't show the code</h2><p>Connect to the internet once, then try again.</p><button class="plain" data-close>Close</button>`);
+  }
+}
+$("menuBtn").addEventListener("click", menu);
+
+function locked() {
+  show(`<h1>Survival</h1><p>This is a private tool. Scan the owner's QR code with the iPhone camera to open it.</p>
+    <p class="quiet">Or paste the link they sent:</p>
+    <form id="unlock"><input id="link" autocomplete="off" aria-label="Link"><p></p><button>Open</button></form>`);
+  $("unlock").addEventListener("submit", e => {
+    e.preventDefault();
+    const m = $("link").value.match(/#(k=[\w-]{43}(?:&o=[\w-]{43})?)/);
+    if (m) { location.hash = m[1]; location.reload(); } else $("link").setCustomValidity("That isn't a Survival link"), $("link").reportValidity();
+  });
+}
+
+async function start() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (!K) return locked();
+  try {
+    const text = await getFile("data.bin", K);
+    $("msg").hidden = true;
+    $("book").srcdoc = text;
+    $("book").hidden = false;
+    $("menuBtn").hidden = false;
+    if (O) getFile("owner.bin", O).catch(() => {});  // save the family QR too, so it shows with no signal
+    if (!standalone && !localStorage.getItem("sv-installTip")) { localStorage.setItem("sv-installTip", "1"); sheet(INSTALL + `<button data-close>Got it</button>`); }
+  } catch (e) {
+    show(navigator.onLine === false
+      ? `<h1>Survival</h1><p>Connect to the internet once to download the handbook (about 1 MB). After that it works offline.</p><button onclick="location.reload()">Try again</button>`
+      : `<h1>Survival</h1><p>This code doesn't open the current library. Ask the owner for a new QR code.</p>`);
+  }
+}
+start();
+</script>
+</body>
+</html>
