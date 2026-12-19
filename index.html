@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Survival">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1f3d2b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-glFvOMyZH0kwIIjUb7zAzu8aqIIKiisL7Vbjk4T4wIA=' 'sha256-sJ80bQpQQE0tteI8puk+7KxJ+T5CLEwJrMsndJd7YW8=' 'sha256-j1AlEsB3OrRhnIilVE4fSiP5mHbwShD/GSLD9pexMLw='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NKIp+ogD4/Z7pyFTRGZHNm6G4oMHi33GTdBu+sEXYhg=' 'sha256-sJ80bQpQQE0tteI8puk+7KxJ+T5CLEwJrMsndJd7YW8=' 'sha256-j1AlEsB3OrRhnIilVE4fSiP5mHbwShD/GSLD9pexMLw='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -51,7 +51,7 @@
 <button id="menuBtn" aria-label="Menu" hidden>☰</button>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
 <script>
-// Survival, phone edition (build 202612190330). The handbook is open to everyone and works offline. Locked folders live
+// Survival, phone edition (build 202612192227). The handbook is open to everyone and works offline. Locked folders live
 // in a separate private service, never on this site, and open only with a personal link and a PIN.
 // Nothing here goes online by itself: only the first visit, "Get the newest copy" and "Locked folders" do.
 "use strict";
@@ -62,6 +62,7 @@ const isLink = s => /^[\w-]{32}$/.test(s || "");
 const invited = new URLSearchParams(location.hash.slice(1)).get("join");
 if (isLink(invited)) localStorage.setItem("sv-link", invited);
 if (location.hash) history.replaceState(null, "", location.pathname);  // don't leave an invite in the address bar
+addEventListener("hashchange", () => location.hash.startsWith("#join=") && location.reload());  // an invite opened where the app is already open
 for (const old of ["sv-k", "sv-o", "sv-updated"]) localStorage.removeItem(old);  // from editions that needed a code
 
 function show(html) { $("msg").innerHTML = html; $("msg").hidden = false; }
