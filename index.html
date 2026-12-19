@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Survival">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1f3d2b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-glFvOMyZH0kwIIjUb7zAzu8aqIIKiisL7Vbjk4T4wIA=' 'sha256-sJ80bQpQQE0tteI8puk+7KxJ+T5CLEwJrMsndJd7YW8=' 'sha256-j1AlEsB3OrRhnIilVE4fSiP5mHbwShD/GSLD9pexMLw='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -38,74 +39,68 @@
   textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); min-height: 84px; }
   #sheet h3 { font-size: 17px; margin: 18px 0 2px; } .hint { color: var(--quiet); font-size: 14px; margin: 0 0 6px; }
   .files li { margin-bottom: 10px; } .files img { max-width: 100%; border-radius: 8px; display: block; margin-top: 6px; }
+  .files .text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; } label input { margin-top: 4px; }
+  input[type=radio], input[type=checkbox] { width: auto; margin: 0 6px 0 0; } .pick { display: inline-block; margin: 0 14px 10px 0; }
+  button:disabled { opacity: .5; }
   .files button { padding: 4px 10px; font-size: 14px; margin-left: 6px; }
 </style>
 </head>
 <body>
 <div id="msg" class="screen"><h1>Survival</h1><p class="quiet">Opening…</p></div>
-<iframe id="book" title="Survival handbook" hidden></iframe>
+<iframe id="book" sandbox="allow-scripts allow-modals" title="Survival handbook" hidden></iframe>
 <button id="menuBtn" aria-label="Menu" hidden>☰</button>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
 <script>
-// Survival, phone edition (build 202612160359). The library files on this site are encrypted. The key comes only
-// from the owner's QR code (in the link after #, which browsers never send to a server) and is kept on this device.
+// Survival, phone edition (build 202612190330). The handbook is open to everyone and works offline. Locked folders live
+// in a separate private service, never on this site, and open only with a personal link and a PIN.
+// Nothing here goes online by itself: only the first visit, "Get the newest copy" and "Locked folders" do.
 "use strict";
+const GATE = "https://survival-gate.n8pedia.workers.dev";  // the family folder service; empty until it is online
 const $ = id => document.getElementById(id);
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-const hash = new URLSearchParams(location.hash.slice(1));
-for (const n of ["k", "o"]) if (/^[\w-]{43}$/.test(hash.get(n) || "")) localStorage.setItem("sv-" + n, hash.get(n));
-const K = localStorage.getItem("sv-k"), O = localStorage.getItem("sv-o");
-// Keep the key in the address bar: Add to Home Screen saves this address, and the Home Screen app has its own storage.
-if (K && hash.get("k") !== K) history.replaceState(null, "", "#k=" + K + (O ? "&o=" + O : ""));
-
-const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-async function decrypt(key, buf) {  // file = 12-byte IV + AES-256-GCM of gzip(text)
-  const k = await crypto.subtle.importKey("raw", unb64(key), "AES-GCM", false, ["decrypt"]);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, k, buf.slice(12));
-  return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
-}
-async function getFile(name, key) {
-  // Offline first: open the saved copy at once and fetch a newer one for next time.
-  // A copy that won't open with this key (the owner changed the key) never replaces the saved one.
-  const cache = await caches.open("survival-data"), saved = await cache.match(name);
-  const fresh = fetch(name, { cache: "no-store" }).then(async r => {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const buf = await r.arrayBuffer(), text = await decrypt(key, buf);
-    await cache.put(name, new Response(buf));
-    localStorage.setItem("sv-updated", new Date().toISOString().slice(0, 10));
-    return text;
-  });
-  if (saved) {
-    fresh.catch(() => {});
-    try { return await decrypt(key, await saved.arrayBuffer()); } catch (e) { /* fall through to the download */ }
-  }
-  return fresh;
-}
+const isLink = s => /^[\w-]{32}$/.test(s || "");
+const invited = new URLSearchParams(location.hash.slice(1)).get("join");
+if (isLink(invited)) localStorage.setItem("sv-link", invited);
+if (location.hash) history.replaceState(null, "", location.pathname);  // don't leave an invite in the address bar
+for (const old of ["sv-k", "sv-o", "sv-updated"]) localStorage.removeItem(old);  // from editions that needed a code
 
 function show(html) { $("msg").innerHTML = html; $("msg").hidden = false; }
 function sheet(html) { $("sheetBody").innerHTML = html; $("sheet").hidden = false; $("sheetBody").querySelector("button")?.focus(); }
 function closeSheet() { $("sheet").hidden = true; }
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet") || e.target.closest("[data-close]")) closeSheet(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+const CLOSE = `<div class="row"><button class="plain" data-close>Close</button></div>`;
 
-const INSTALL = `<h2>Keep it on this iPhone</h2><ol>
+const INSTALL = `<h2>Keep it on this phone</h2><ol>
   <li>In Safari, tap <b>Share</b> (the square with the arrow).</li>
   <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
   <li>Open <b>Survival</b> from the Home Screen once while you still have internet. After that it works with no signal.</li></ol>
   <p class="quiet">On Android: Chrome menu › Add to Home screen.</p>`;
 
-async function menu() {
-  const updated = localStorage.getItem("sv-updated");
-  let html = `<h2>Survival</h2><p class="quiet">Saved on this device${updated ? ", updated " + updated : ""}. Works with no internet.
-    Opening it while online fetches the newest copy for next time.</p>`;
-  html += `<p><button id="homeBtn">My Home</button></p>`;
-  if (O) html += `<p><button id="shareBtn">Share with family</button></p>`;
-  if (!standalone) html += INSTALL;
-  html += `<p class="quiet">Phone edition: the handbook, glossary and supply calculator. Manuals, maps, books and the AI are on the full drive.</p>
-    <div class="row"><button class="plain" data-close>Close</button></div>`;
-  sheet(html);
-  $("shareBtn")?.addEventListener("click", shareQR);
+function menu() {
+  sheet(`<h2>Survival</h2><p class="quiet">Saved on this device. Works with no internet, and goes online only when you tap something that needs it.</p>
+    <p><button id="homeBtn">My Home</button></p><p><button id="lockBtn">Locked folders</button></p>
+    <p><button id="freshBtn">Get the newest copy</button></p><p id="freshMsg" class="quiet" role="status"></p><p><button id="shareBtn">Share this app</button></p>
+    ${standalone ? "" : INSTALL}
+    <p class="quiet">Phone edition: the handbook, glossary and supply calculator. Manuals, maps, books and the AI are on the full drive.</p>${CLOSE}`);
   $("homeBtn").addEventListener("click", myHome);
+  $("lockBtn").addEventListener("click", lockedFolders);
+  $("freshBtn").addEventListener("click", newest);
+  $("shareBtn").addEventListener("click", () => sheet(`<h2>Share this app</h2><p>Point a phone's camera at this code and tap the link. It opens the free handbook, not your locked folders or My Home.</p><div class="qr"><svg width="296" height="296" class="segno"><path transform="scale(8)" class="qrline" stroke="#000" d="M4 4.5h7m1 0h1m2 0h2m1 0h3m1 0h1m1 0h1m1 0h7m-29 1h1m5 0h1m1 0h1m3 0h1m4 0h1m1 0h2m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m1 0h1m2 0h2m1 0h1m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m5 0h2m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h1m1 0h2m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m3 0h3m4 0h2m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-16 1h1m1 0h2m2 0h1m-20 1h1m2 0h11m2 0h2m1 0h3m2 0h1m1 0h3m-27 1h2m3 0h5m1 0h1m1 0h5m3 0h2m1 0h2m-27 1h1m1 0h1m2 0h2m1 0h5m1 0h1m4 0h1m3 0h1m1 0h1m-27 1h6m4 0h1m2 0h1m3 0h1m4 0h1m1 0h2m2 0h1m-29 1h1m1 0h1m3 0h1m2 0h1m1 0h3m2 0h1m1 0h1m1 0h1m1 0h2m4 0h1m-29 1h1m2 0h2m2 0h1m1 0h1m2 0h7m3 0h7m-29 1h1m1 0h1m2 0h2m6 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m-29 1h1m2 0h3m1 0h5m4 0h1m4 0h2m1 0h1m1 0h1m1 0h1m-26 1h2m1 0h2m2 0h2m2 0h2m9 0h1m-26 1h1m1 0h1m6 0h7m1 0h1m1 0h2m3 0h1m1 0h2m-28 1h3m1 0h5m2 0h1m3 0h2m1 0h2m1 0h5m2 0h1m-29 1h2m1 0h1m1 0h1m1 0h1m1 0h2m3 0h3m2 0h3m3 0h2m-27 1h2m1 0h5m1 0h1m3 0h3m1 0h1m2 0h8m-20 1h1m5 0h2m4 0h1m3 0h2m-26 1h7m1 0h1m2 0h2m1 0h4m1 0h2m1 0h1m1 0h2m-26 1h1m5 0h1m1 0h2m4 0h1m1 0h2m1 0h2m3 0h1m2 0h1m-28 1h1m1 0h3m1 0h1m1 0h1m1 0h1m2 0h2m1 0h1m2 0h7m1 0h2m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h2m3 0h2m6 0h1m4 0h1m-29 1h1m1 0h3m1 0h1m4 0h2m1 0h5m2 0h1m2 0h1m1 0h3m-29 1h1m5 0h1m2 0h2m4 0h1m2 0h1m2 0h1m3 0h2m1 0h1m-29 1h7m1 0h1m1 0h1m2 0h4m2 0h4"/></svg></div>${CLOSE}`));
+}
+
+async function newest() {  // all files or none, so a dropped connection never leaves half an update
+  $("freshMsg").textContent = "Downloading…";
+  try {
+    const got = await Promise.all(["./", "./handbook.html", "./icon-180.png", "./icon-512.png"].map(async f => {
+      const r = await fetch(f + "?fresh=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return [f, new Response(await r.blob(), { headers: r.headers })];
+    }));
+    const cache = await caches.open("survival-app");
+    for (const [f, r] of got) await cache.put(f, r);
+    location.reload();
+  } catch (e) { if ($("freshMsg")) $("freshMsg").textContent = "Couldn't download it. Your saved copy is unchanged."; }
 }
 
 // My Home: this family's own plan and files. Kept only on this device (plan in localStorage, files in IndexedDB).
@@ -163,47 +158,166 @@ async function myHome() {
     const open = e.target.dataset.open, del = e.target.dataset.del;
     if (del && confirm(`Remove ${del} from this phone?`)) { await db("readwrite", s => s.delete(del)); return myHome(); }
     if (!open) return;
-    const f = await db("readonly", s => s.get(open)), file = new File([f.blob], f.name, { type: f.type });
-    if (/^image\//.test(f.type)) { e.target.closest("li").insertAdjacentHTML("beforeend", `<img alt="${esc(f.name)}">`); e.target.closest("li").querySelector("img").src = URL.createObjectURL(file); e.target.remove(); }
-    else if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});  // iPhone: opens in Files, Books, Preview…
-    else window.open(URL.createObjectURL(file), "_blank");
+    const f = await db("readonly", s => s.get(open));
+    openFile(e.target, new File([f.blob], f.name, { type: f.type }));
   });
 }
-async function shareQR() {
-  try {
-    sheet(await getFile("owner.bin", O) + `<div class="row"><button class="plain" data-close>Close</button></div>`);
-  } catch (e) {
-    sheet(`<h2>Can't show the code</h2><p>Connect to the internet once, then try again.</p><button class="plain" data-close>Close</button>`);
+function openFile(button, file) {
+  if (/^image\/(?!svg)/.test(file.type)) { const img = new Image(); img.alt = file.name; img.src = URL.createObjectURL(file); button.closest("li").append(img); button.remove(); }
+  else if (/^text\/(plain|markdown)/.test(file.type)) file.text().then(t => { const d = document.createElement("div"); d.className = "text"; d.textContent = t; button.closest("li").append(d); button.remove(); });
+  else if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});  // iPhone: opens in Files, Books, Preview…
+  else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+}
+
+// Locked folders: a personal link plus a PIN opens a session with the family folder service. It decides what each person
+// sees. The PIN, the session and the files are only ever held in memory, and 15 minutes without a tap locks it again.
+const SESSION = 15 * 60e3, PART = 1 << 20;
+let token = "", until = 0, timer, where = null;
+function lock() {
+  if (token) gate("lock");
+  token = ""; until = 0; where = null; clearTimeout(timer);
+  if ($("lockedList")) { closeSheet(); $("sheetBody").replaceChildren(); }
+}
+document.addEventListener("visibilitychange", () => { if (until && Date.now() >= until) lock(); });  // timers sleep in the background
+async function gate(path, body = {}) {  // body: an object, or bytes for one part of a file
+  const bytes = body instanceof Blob, headers = { "Content-Type": bytes ? "application/octet-stream" : "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const r = await fetch(GATE + "/" + path, { method: "POST", headers, body: bytes ? body : JSON.stringify(body) }).catch(() => null);
+  if (!r) return { s: 0 };
+  if (r.ok && until) { until = Date.now() + SESSION; clearTimeout(timer); timer = setTimeout(lock, SESSION); }
+  return /octet-stream/.test(r.headers.get("Content-Type")) ? { s: r.status, data: await r.arrayBuffer() } : { ...await r.json().catch(() => ({})), s: r.status };
+}
+const SAY = { 0: "No connection. Locked folders need internet.", 400: "That didn't work. Check what you typed.", 403: "You can't change that.", 404: "That's no longer here.", 409: "Only empty folders can be removed. Check its trash too.",
+  413: "That file is too big. The limit is 50 MB each.", 423: "Locked after 5 wrong PINs. Ask for a new link.", 429: "Too many tries. Wait a minute.", 503: "Locked folders aren't switched on yet.", 507: "The family storage is full. Delete some files first." };
+const say = s => SAY[s] || "Something went wrong. Try again.";
+function askLink(note = "These are for invited people only.") {
+  sheet(`<h2>Locked folders</h2><p>${note} Paste the personal link you were sent:</p>
+    <form id="linkForm"><input id="link" autocomplete="off" aria-label="Personal link" required><p id="lockMsg" role="status"></p><button>Next</button></form>${CLOSE}`);
+  $("linkForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const m = $("link").value.trim().match(/#join=([\w-]{32})$/);
+    if (!m) return $("lockMsg").textContent = "That isn't a personal link.";
+    localStorage.setItem("sv-link", m[1]); lockedFolders();
+  });
+}
+async function lockedFolders() {
+  if (!GATE) return sheet(`<h2>Locked folders</h2><p>${SAY[503]}</p>${CLOSE}`);
+  if (top !== self) return sheet(`<h2>Locked folders</h2><p>Open this page by itself to use locked folders.</p>${CLOSE}`);  // no PINs inside someone else's page
+  if (token) return showFolder(where);
+  const link = localStorage.getItem("sv-link");
+  if (!isLink(link)) return askLink();
+  sheet(`<h2>Locked folders</h2><p>Checking…</p>${CLOSE}`);
+  const w = await gate("who", { link });
+  if (w.s === 404) { localStorage.removeItem("sv-link"); return askLink("This link no longer works. Ask for a new one."); }
+  if (w.s !== 200) { sheet(`<h2>Locked folders</h2><p>${say(w.s)}</p><p><button id="otherLink">Use a different link</button></p>${CLOSE}`); return $("otherLink").addEventListener("click", () => askLink()); }
+  const pinBox = (id, label) => `<p><label>${label}<input id="${id}" type="password" inputmode="numeric" autocomplete="off" maxlength="${w.digits}" required></label></p>`;
+  sheet(`<h2>Hi ${esc(w.name)}</h2><form id="pinForm">${w.hasPin ? pinBox("pin", "Your PIN") : `<p>Make a ${w.digits}-number PIN. You'll need it every time, so remember it.</p>` + pinBox("pin", "New PIN") + pinBox("pin2", "Same PIN again")}
+    <p id="lockMsg" role="status"></p><button>${w.hasPin ? "Unlock" : "Save PIN and unlock"}</button></form>${CLOSE}`);
+  $("pin").focus();
+  $("pinForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const pin = $("pin").value, msg = $("lockMsg"), button = e.target.querySelector("button");
+    if ($("pin2") && $("pin2").value !== pin) return msg.textContent = "The two PINs don't match.";
+    button.disabled = true; msg.textContent = "Unlocking…";
+    const r = await gate("open", { link, pin });
+    if (r.s !== 200) {
+      button.disabled = false; $("pin").value = ""; if ($("pin2")) $("pin2").value = "";
+      return msg.textContent = r.s === 400 ? `Use ${w.digits} numbers that aren't easy to guess, like 111111 or 123456.` : r.s === 401 && r.left ? `Wrong PIN. ${r.left} ${r.left === 1 ? "try" : "tries"} left.` : say(r.s === 401 ? 423 : r.s);
+    }
+    token = r.token; until = Date.now() + SESSION; timer = setTimeout(lock, SESSION);
+    if (!msg.isConnected || $("sheet").hidden) return lock();  // closed while it was opening: stay locked
+    showFolder(null);
+  });
+}
+
+const size = n => n < 1e6 ? Math.ceil(n / 1e3) + " KB" : (n / 1e6).toFixed(1) + " MB";
+async function showFolder(id, note = "") {
+  const L = await gate("list", { folder: id });
+  if (!token) return;
+  if (L.s === 401) { lock(); return lockedFolders(); }
+  if (L.s !== 200) return id ? showFolder(null, say(L.s)) : sheet(`<div id="lockedList"><h2>Locked folders</h2><p>${say(L.s)}</p></div>${CLOSE}`);
+  where = id;
+  const crumbs = [`<button class="plain" data-go="">All folders</button>`, ...L.path.slice(0, -1).map(f => `<button class="plain" data-go="${f.id}">${esc(f.name)}</button>`)].join(" › ");
+  const file = (f, gone) => `<li data-id="${f.id}">${esc(f.name)} <small>${size(f.size)}</small> ` + (gone ? `<button data-do="restore">Put back</button><button class="plain" data-do="erase">Delete forever</button>`
+    : `<button data-do="read">Open</button>${f.del ? `<button class="plain" data-do="remove">Delete</button>` : ""}`) + `</li>`;
+  sheet(`<div id="lockedList">${id ? `<p>${crumbs}</p><h2>${esc(L.here.name)}</h2><p class="quiet">Who can open it: ${L.here.sees.map(esc).join(", ")}</p>` : `<h2>Locked folders</h2>`}
+    <p id="lockMsg" role="status">${note}</p>
+    <ul class="files">${L.folders.map(f => `<li><button data-go="${f.id}">📁 ${esc(f.name)}</button>${f.mine ? " <small>yours</small>" : f.sees.length === 1 ? " <small>only you</small>" : ""}</li>`).join("")}${L.files.map(f => file(f)).join("")}</ul>
+    ${id && !L.folders.length && !L.files.length ? `<p class="quiet">Nothing in here yet.</p>` : ""}
+    <div class="row">${id ? `<button id="addFiles">Add files</button><input id="pickFiles" type="file" multiple hidden>` : ""}${L.can.folder ? `<button id="newFolder">New folder</button>` : ""}
+      ${L.can.share ? `<button class="plain" id="whoBtn">Change who can open it</button>` : ""}${L.can.remove ? `<button class="plain" id="rmFolder">Remove folder</button>` : ""}</div>
+    ${L.trash.length ? `<details><summary>Trash (${L.trash.length}), kept 30 days</summary><ul class="files">${L.trash.map(f => file(f, true)).join("")}</ul></details>` : ""}
+    <p></p><div class="row"><button id="lockNow">Lock now</button><button class="plain" data-close>Close</button></div></div>`);
+  const msg = $("lockMsg"), files = Object.fromEntries([...L.files, ...L.trash].map(f => [f.id, f]));
+  $("lockNow").addEventListener("click", lock);
+  $("lockedList").addEventListener("click", async e => {
+    const b = e.target, f = files[b.closest("li")?.dataset.id], act = b.dataset.do;
+    if (b.dataset.go !== undefined) return showFolder(b.dataset.go || null);
+    if (!act) return;
+    if (act === "read") return download(f, b, msg);
+    if (act === "erase" && !confirm(`Delete ${f.name} forever? This can't be undone.`)) return;
+    const r = await gate(act, { id: f.id }); showFolder(id, r.s === 200 ? "" : say(r.s));
+  });
+  $("addFiles")?.addEventListener("click", () => $("pickFiles").click());
+  $("pickFiles")?.addEventListener("change", e => upload(id, [...e.target.files], msg));
+  $("newFolder")?.addEventListener("click", () => folderForm(id, L, false));
+  $("whoBtn")?.addEventListener("click", () => folderForm(id, L, true));
+  $("rmFolder")?.addEventListener("click", async () => { const r = await gate("rmfolder", { folder: id }); r.s === 200 ? showFolder(L.path.at(-2)?.id ?? null) : msg.textContent = say(r.s); });
+}
+function folderForm(id, L, change) {  // new folder, or "who can open it" for a shared one
+  const top = !id || change, choice = (v, label, on) => `<p><label><input type="radio" name="rule" value="${v}"${on ? " checked" : ""}> ${label}</label></p>`;
+  sheet(`<div id="lockedList"><h2>${change ? "Who can open " + esc(L.here.name) + "?" : "New folder"}</h2><form id="folderForm">
+    ${change ? "" : `<p><label>Name<input id="folderName" maxlength="60" autocomplete="off" required></label></p>`}
+    ${top ? choice("family", "The whole family", true) + choice("picked", "Only these people, and you:") + `<p>${L.people.map(p => `<label class="pick"><input type="checkbox" value="${p.id}"> ${esc(p.name)}</label>`).join("")}</p>
+      <p class="quiet">After you save, the folder lists everyone who can open it.</p>` : L.can.private ? choice("", "Same people as this folder", true) + choice("private", "Only me") : `<p class="quiet">The same people can open it as the folder it's in.</p>`}
+    <p id="lockMsg" role="status"></p><div class="row"><button>Save</button><button type="button" class="plain" id="backBtn">Back</button></div></form></div>`);
+  $("backBtn").addEventListener("click", () => showFolder(id));
+  $("folderForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const rule = e.target.querySelector("[name=rule]:checked")?.value || null, people = [...e.target.querySelectorAll("[type=checkbox]:checked")].map(c => c.value);
+    if (rule === "picked" && !people.length) return $("lockMsg").textContent = "Pick at least one person.";
+    const r = change ? await gate("share", { folder: id, rule, people }) : await gate("create", { parent: id, name: $("folderName").value, rule, people });
+    r.s === 200 ? showFolder(change ? id : r.id) : $("lockMsg").textContent = say(r.s);
+  });
+}
+async function upload(folder, list, msg) {
+  const failed = [];
+  for (const [i, f] of list.entries()) {
+    msg.textContent = `Adding ${i + 1} of ${list.length}: ${f.name}`;
+    let r = await gate("start", { folder, name: f.name, type: f.type, size: f.size });
+    for (let n = 0, id = r.id, parts = r.parts; r.s === 200 && n < parts; n++) r = await gate(`part?id=${id}&n=${n}`, f.slice(n * PART, (n + 1) * PART, "application/octet-stream"));
+    if (!token) return;
+    if (r.s !== 200) failed.push(`${esc(f.name)}: ${f.size ? say(r.s) : "That file is empty."}`);
   }
+  if (where === folder && msg.isConnected) showFolder(folder, failed.length ? "Not added. " + failed.join("<br>") : "");
+}
+async function download(f, button, msg) {
+  button.disabled = true; const parts = [];
+  for (let n = 0; n < f.parts; n++) {
+    if (f.parts > 1) msg.textContent = `Opening ${f.name}: ${Math.round(100 * n / f.parts)}%`;
+    const r = await gate("read", { id: f.id, n });
+    if (!token) return;
+    if (r.s !== 200) { button.disabled = false; return msg.textContent = say(r.s); }
+    parts.push(r.data);
+  }
+  msg.textContent = ""; button.disabled = false;
+  const file = new File(parts, f.name, { type: f.type });
+  if (/^(image\/(?!svg)|text\/(plain|markdown))/.test(f.type)) return openFile(button, file);
+  button.textContent = "Save or share"; delete button.dataset.do; button.addEventListener("click", () => openFile(button, file));  // phones want a fresh tap for this
 }
 $("menuBtn").addEventListener("click", menu);
 
-function locked() {
-  show(`<h1>Survival</h1><p>This is a private tool. Scan the owner's QR code with the iPhone camera to open it.</p>
-    <p class="quiet">Or paste the link they sent:</p>
-    <form id="unlock"><input id="link" autocomplete="off" aria-label="Link"><p></p><button>Open</button></form>`);
-  $("unlock").addEventListener("submit", e => {
-    e.preventDefault();
-    const m = $("link").value.match(/#(k=[\w-]{43}(?:&o=[\w-]{43})?)/);
-    if (m) { location.hash = m[1]; location.reload(); } else $("link").setCustomValidity("That isn't a Survival link"), $("link").reportValidity();
-  });
-}
-
 async function start() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  if (!K) return locked();
   try {
-    const text = await getFile("data.bin", K);
-    $("msg").hidden = true;
-    $("book").srcdoc = text;
-    $("book").hidden = false;
-    $("menuBtn").hidden = false;
-    if (O) getFile("owner.bin", O).catch(() => {});  // save the family QR too, so it shows with no signal
-    if (!standalone && !localStorage.getItem("sv-installTip")) { localStorage.setItem("sv-installTip", "1"); sheet(INSTALL + `<button data-close>Got it</button>`); }
+    const r = await fetch("handbook.html"); if (!r.ok) throw new Error("HTTP " + r.status);
+    $("book").srcdoc = await r.text();
+    $("msg").hidden = true; $("book").hidden = false; $("menuBtn").hidden = false;
+    if (isLink(invited)) lockedFolders();
+    else if (!standalone && !localStorage.getItem("sv-installTip")) { localStorage.setItem("sv-installTip", "1"); sheet(INSTALL + CLOSE); }
   } catch (e) {
-    show(navigator.onLine === false
-      ? `<h1>Survival</h1><p>Connect to the internet once to download the handbook (about 1 MB). After that it works offline.</p><button onclick="location.reload()">Try again</button>`
-      : `<h1>Survival</h1><p>This code doesn't open the current library. Ask the owner for a new QR code.</p>`);
+    show(`<h1>Survival</h1><p>Connect to the internet once to download the handbook (about 1 MB). After that it works offline.</p><button id="again">Try again</button>`);
+    $("again").addEventListener("click", () => location.reload());
   }
 }
 start();
