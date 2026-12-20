@@ -20693,10 +20693,12 @@ q.oninput=()=>{const w=q.value.toLowerCase().split(/\s+/).filter(x=>x.length>1);
   const k=/year/.test(f.per)?p*d/365:p*d,v=x=>x==null?null:x*k;
   return `<tr><td>${esc(f.item)}</td><td>${fmt(v(f.low))}</td><td><b>${fmt(v(f.typical))}</b></td><td>${fmt(v(f.high))}</td><td>${esc(f.unit)}</td><td>${esc(f.note)}${f.source?` <a class="cite" href="#c20-src-${f.source}">[${f.source}]</a>`:''}</td></tr>`}).join('')}
  cp.oninput=cd.oninput=run;run()})();
-</script><script>document.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (!a) return;
+</script><script>const openAt = id => { const t = document.getElementById(id); if (!t) return;
+  for (let d = t.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+  t.scrollIntoView(); };
+addEventListener("message", e => { if (e.source === parent && typeof e.data?.open === "string") openAt(e.data.open); });  // "Read the whole page" in Ask the handbook
+document.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (!a) return;
   const h = a.getAttribute("href");
-  if (h.startsWith("#")) { e.preventDefault(); const t = document.getElementById(decodeURIComponent(h.slice(1))); if (!t) return;
-    for (let d = t.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
-    t.scrollIntoView(); }
+  if (h.startsWith("#")) { e.preventDefault(); openAt(decodeURIComponent(h.slice(1))); }
   else if (h.startsWith("../")) { e.preventDefault();
     alert("This file is on the full Off-Grid Library drive, not in the phone edition:\n\n" + decodeURI(h.slice(3).split("#")[0])); } }, true);</script></body></html>

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Survival">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1f3d2b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NKIp+ogD4/Z7pyFTRGZHNm6G4oMHi33GTdBu+sEXYhg=' 'sha256-sJ80bQpQQE0tteI8puk+7KxJ+T5CLEwJrMsndJd7YW8=' 'sha256-j1AlEsB3OrRhnIilVE4fSiP5mHbwShD/GSLD9pexMLw='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Mzm0oiGa9XGoujkX8RAOFVa48Yw+48aMfUoiaBBIvL0=' 'sha256-KT7GdsUCE2jqBDrXEM7oZjkMflWfMRiTkMtYiR2MNO8=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -42,6 +42,8 @@
   .files .text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; } label input { margin-top: 4px; }
   input[type=radio], input[type=checkbox] { width: auto; margin: 0 6px 0 0; } .pick { display: inline-block; margin: 0 14px 10px 0; }
   button:disabled { opacity: .5; }
+  #found { list-style: none; padding: 0; } #found li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; } #found p { margin: 4px 0; font-size: 15px; overflow-wrap: anywhere; }
+  #found mark { background: #f0c45c; color: #1c1a12; border-radius: 4px; padding: 0 3px; } progress { width: 100%; }
   .files button { padding: 4px 10px; font-size: 14px; margin-left: 6px; }
 </style>
 </head>
@@ -51,9 +53,64 @@
 <button id="menuBtn" aria-label="Menu" hidden>☰</button>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
 <script>
-// Survival, phone edition (build 202612192227). The handbook is open to everyone and works offline. Locked folders live
+// Ask the handbook: finds the sections and lines that fit a question and shows them word for word. No network.
+// The optional AI only points at lines (linesFor): tested Dec 2026, its own sentences were sometimes dangerous, so they are never shown.
+// A table row must still make sense alone: "Amount of water: 1 gallon; 6% bleach: 8 drops; 8.25% bleach: 6 drops".
+const labelRows = h => h.replace(/<table[\s\S]*?<\/table>/g, t => {
+  const rows = (t.match(/<tr[\s\S]*?<\/tr>/g) || []).map(r => [...r.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => c[1].trim())), top = /<th/.test(t) ? rows.shift() : [];
+  return rows.map(r => "\n" + r.map((c, i) => top[i] ? top[i] + ": " + c : c).join("; ") + "\n").join(""); });
+// A list item must keep its lead-in: under "Do not:", the item "Cut the wound" alone would read like advice.
+const keepLeads = t => { let lead = ""; return t.split("\n").map(l => {
+  const item = l.startsWith("\u2022") || /^\d+\. /.test(l), x = l.replace(/^\u2022\s*/, "");
+  if (/:$/.test(x)) { lead = item && lead ? lead + " " + x : x; return ""; }
+  if (item) return lead ? lead + " " + x : x;
+  lead = ""; return x; }).filter(Boolean).join("\n"); };
+const plainText = h => keepLeads(labelRows(h).replace(/<li[^>]*>(\s*<p>)?/g, "\n\u2022 ").replace(/<a class="cite"[\s\S]*?<\/a>/g, "").replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<\/(tr|p|li|h\d)>|<br\s*\/?>/g, "\n")
+  .replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/ +([.,;:])/g, "$1").replace(/\s*\n\s*/g, "\n").trim());
+const COMMON = new Set("a an and any are as at be been but by can could do does did for from get give go had has have how i if in into is it its just long me much many my need of on or our out should so some take tell than that the their them then there these they this to too up us use was we what when where which who why will with without would you your best way make safe safely good put happen help really right thing things want going im dont family people person stop heavy lot badly someone somebody know deep far live happens tell start quick after".split(" "));
+const SAME = { kid: "child", kids: "child", children: "child", baby: "infant", babies: "infant", fridge: "refrigerator", freezer: "freezer", bomb: "nuclear", inside: "shelter", indoors: "shelter", bitten: "bite", latrine: "toilet", lamp: "light", purify: "treat", disinfect: "treat", sanitize: "treat", clean: "treat", poop: "toilet", pee: "toilet", potty: "toilet", generator: "generator", radiation: "fallout", nuke: "nuclear", cpr: "cpr", chicken: "poultry", hen: "poultry", bleeding: "bleed", electricity: "power", outage: "outage", blackout: "outage" };
+const words = t => (t.toLowerCase().replace(/\b(how (do|to|should) (i |we |you )?)can\b/g, "$1 canning").replace(/\bgo[ -]?bags?\b/g, "gobag").replace(/\bcarbon monoxide\b/g, "co monoxide").replace(/\b(stop|control).*bleeding\b/g, "bleeding control tourniquet").replace(/\brain barrels?\b/g, "rain catchment").match(/[a-z0-9]+/g) || []).filter(w => w.length > 1 && !COMMON.has(w)).map(w => SAME[w] || w)
+  .map(w => (w.length > 4 ? w.replace(/ies$/, "y").replace(/(ing|ed|es|s)$/, "") : w.length === 4 ? w.replace(/s$/, "") : w).replace(/(..)e$/, "$1"));
+function sections(html) {  // every heading with its own text
+  const out = []; let chapter = "", parent = "";
+  for (const p of html.split(/(?=<h[1-4][^>]* id=")/).slice(1)) {
+    const [, level, id, title] = p.match(/^<h([1-4])[^>]* id="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/) || []; if (!id) continue;
+    const name = plainText(title), text = plainText(p.slice(p.indexOf("</h" + level) + 5));
+    if (level === "1") { chapter = name.replace(/^\d+\.\s*/, ""); parent = ""; } else if (level === "2") parent = name;
+    if (text.length < 40 || /^(sources|references|glossary|scenario index)/i.test(name) || /^(sources|references)/i.test(parent)) continue;
+    const body = words(text), head = words(name), tf = {}; for (const w of body) tf[w] = (tf[w] || 0) + 1; for (const w of head) tf[w] = (tf[w] || 0) + 5; for (const w of words(parent)) tf[w] = (tf[w] || 0) + 3; for (const w of words(chapter)) tf[w] = (tf[w] || 0) + 1;
+    out.push({ id, name: parent && parent !== name ? parent + " › " + name : name, chapter, text, tf, head, about: new Set([...head, ...words(parent)]), size: body.length + 5 * head.length });
+  }
+  return out;
+}
+function findSections(all, question, n = 3) {  // BM25: rare words count more, long sections count less
+  const q = [...new Set(words(question.replace(/\b(hypothermia|frostbite)\b/gi, "$1 cold illness")))], mean = all.reduce((t, s) => t + s.size, 0) / all.length;
+  const rare = Object.fromEntries(q.map(w => { const d = all.filter(s => s.tf[w]).length; return [w, Math.log(1 + (all.length - d + .5) / (d + .5))]; }));  // a word the handbook never uses counts against every page
+  const full = q.reduce((t, w) => t + rare[w], 0);
+  return all.map(s => { const has = q.filter(w => s.tf[w]), cover = has.reduce((t, w) => t + rare[w], 0) / (full || 1);
+    const titled = has.reduce((t, w) => t + (s.about.has(w) ? rare[w] : 0), 0) / (full || 1);
+    return { ...s, cover, score: cover * (1 + 2 * titled) * (.8 + .4 * s.head.filter(w => s.about.has(w) && q.includes(w)).length / (s.head.length || 1)) * has.reduce((t, w) => t + rare[w] * s.tf[w] * 2.2 / (s.tf[w] + 1.2 * (.25 + .75 * s.size / mean)), 0) }; })
+    .filter(s => s.cover > .5).sort((a, b) => b.score - a.score).slice(0, n);
+}
+// The best page is shown whole unless it is long: picked lines can miss the one that matters. Lines are never cut, so no warning loses its end.
+function bestLines(text, question, n) {
+  if (n > 1 && text.length < 2600) return text.split("\n");
+  const q = new Set(words(question));
+  return text.split("\n").map((l, i) => [new Set(words(l).filter(w => q.has(w))).size - i * .01, i, l]).sort((a, b) => b[0] - a[0]).slice(0, n).sort((a, b) => a[1] - b[1]).map(x => x[2]);
+}
+// The lines the AI may choose from. Each stays whole and keeps its heading: "Butter on burns" split off from "How it goes wrong:" would read like advice.
+function linesFor(found, question, room = 5000) {
+  const q = new Set(words(question)), all = found.flatMap((s, i) => s.text.split("\n").filter(l => l.length > 14 && l.length < 1200)
+    .map((text, n) => ({ id: s.id, name: s.name, text, worth: new Set(words(text).filter(w => q.has(w))).size - i * .6 - n * .01 })));
+  const keep = new Set(); for (const l of [...all].sort((a, b) => b.worth - a.worth)) if (keep.size < 30 && (room -= l.text.length + 30) > 0) keep.add(l);
+  return all.filter(l => keep.has(l));
+}
+
+</script>
+<script>
+// Survival, phone edition (build 202612201644). The handbook is open to everyone and works offline. Locked folders live
 // in a separate private service, never on this site, and open only with a personal link and a PIN.
-// Nothing here goes online by itself: only the first visit, "Get the newest copy" and "Locked folders" do.
+// Nothing here goes online by itself: only the first visit, "Get the newest copy", "Add the AI" and "Locked folders" do.
 "use strict";
 const GATE = "https://survival-gate.n8pedia.workers.dev";  // the family folder service; empty until it is online
 const $ = id => document.getElementById(id);
@@ -80,10 +137,11 @@ const INSTALL = `<h2>Keep it on this phone</h2><ol>
 
 function menu() {
   sheet(`<h2>Survival</h2><p class="quiet">Saved on this device. Works with no internet, and goes online only when you tap something that needs it.</p>
-    <p><button id="homeBtn">My Home</button></p><p><button id="lockBtn">Locked folders</button></p>
+    <p><button id="askBtn">Ask the handbook</button></p><p><button id="homeBtn">My Home</button></p><p><button id="lockBtn">Locked folders</button></p>
     <p><button id="freshBtn">Get the newest copy</button></p><p id="freshMsg" class="quiet" role="status"></p><p><button id="shareBtn">Share this app</button></p>
     ${standalone ? "" : INSTALL}
     <p class="quiet">Phone edition: the handbook, glossary and supply calculator. Manuals, maps, books and the AI are on the full drive.</p>${CLOSE}`);
+  $("askBtn").addEventListener("click", askBook);
   $("homeBtn").addEventListener("click", myHome);
   $("lockBtn").addEventListener("click", lockedFolders);
   $("freshBtn").addEventListener("click", newest);
@@ -168,6 +226,85 @@ function openFile(button, file) {
   else if (/^text\/(plain|markdown)/.test(file.type)) file.text().then(t => { const d = document.createElement("div"); d.className = "text"; d.textContent = t; button.closest("li").append(d); button.remove(); });
   else if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});  // iPhone: opens in Files, Books, Preview…
   else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); }
+}
+
+// Ask the handbook: the lines and pages that fit a question, word for word. Nothing typed here leaves the phone, and it
+// never looks in My Home or the locked folders. The optional AI only replies with line numbers; the app highlights those
+// lines in the handbook's own words and never shows anything the AI writes. Its files are pinned and checked by SHA-256,
+// and nothing is downloaded until someone taps "Add the AI".
+const AI = {"name":"Qwen3-0.6B","base":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/","lib":"Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm","overrides":{"context_window_size":2048},"files":[{"name":"ai-engine-0.2.89.js","url":"ai-engine-0.2.89.js","cache":"ai-engine","type":"text/javascript","size":6822027,"sha256":"1994e0f44d02b764c67f59f46cbccc5cfb804e8f77d786b94228bd3a3f10731b"},{"name":"Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm","url":"Qwen3-0.6B-q4f16_1_cs1k-webgpu.wasm","cache":"webllm/wasm","type":"application/wasm","size":6561594,"sha256":"b277797fff1240baaba6782b7ba671834f861022b9283c93fcb4bb7c06d0373d"},{"name":"mlc-chat-config.json","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/mlc-chat-config.json","cache":"webllm/config","type":"application/json","size":2075,"sha256":"190a51c56b9a07a8d8721266f8e459bcd1b1689bcdff294795cd2bffa203ff2d"},{"name":"params_shard_0.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_0.bin","cache":"webllm/model","type":"application/octet-stream","size":77791232,"sha256":"61062e64b475309e648516c853c7bd949344f1ce5c0921e9b121f905953ce9e3"},{"name":"params_shard_1.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_1.bin","cache":"webllm/model","type":"application/octet-stream","size":32740608,"sha256":"a7d9e88e510636b34c850bf19c660c38cdacbe64bd128c6bb4dcc710455db81d"},{"name":"params_shard_2.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_2.bin","cache":"webllm/model","type":"application/octet-stream","size":31866624,"sha256":"eb5af136518c33abd7c2eb66e154b5504ce27f62728aafffd8fca26a3cab64a9"},{"name":"params_shard_3.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_3.bin","cache":"webllm/model","type":"application/octet-stream","size":33505024,"sha256":"482d32bfefe36ec9ee452d88c25cce42f31d8350e4abccc8f4727e4006ab2859"},{"name":"params_shard_4.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_4.bin","cache":"webllm/model","type":"application/octet-stream","size":32000000,"sha256":"b3d1ecb2553ae323c95b19e231dc74e1ef34d63094ccf0dd3e79a37f312663f3"},{"name":"params_shard_5.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_5.bin","cache":"webllm/model","type":"application/octet-stream","size":31866624,"sha256":"2c753a811fbea6e0292caf39d9f9ceeb8cb5ff74a183f7350be3f846f3013438"},{"name":"params_shard_6.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_6.bin","cache":"webllm/model","type":"application/octet-stream","size":33505024,"sha256":"52d543cee1e1d6526dae4a5a36a69c1bafa222d1e3e95c4ee46456d56f1aeab2"},{"name":"params_shard_7.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_7.bin","cache":"webllm/model","type":"application/octet-stream","size":32000000,"sha256":"3d9047c2603d24b4ca8e689bc924a7715224205ba591504238ff5910e8542c65"},{"name":"params_shard_8.bin","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/params_shard_8.bin","cache":"webllm/model","type":"application/octet-stream","size":30097152,"sha256":"13985d7899bf0188ff5a0d37fe6254a8b3e3bf7e4aba0d198de1469faa9ef9b4"},{"name":"tensor-cache.json","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/tensor-cache.json","cache":"webllm/model","type":"application/json","size":129391,"sha256":"f4647d617dc869d91fbd7851c65af0a2cf7dd615884ebe3b110013801b65d8c7"},{"name":"tokenizer.json","url":"https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/tokenizer.json","cache":"webllm/model","type":"application/json","size":11422654,"sha256":"aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"}],"engine":"ai-engine-0.2.89.js"};
+let book = "", parts, asked = { q: "" }, busy = false;
+const aiFile = f => caches.match(new Request(new URL(f.url, location.href)), { cacheName: f.cache });
+const aiReady = async () => { for (const f of AI.files) if (!await aiFile(f)) return false; return true; };
+const aiCan = async () => !!(await navigator.gpu?.requestAdapter().catch(() => null))?.features.has("shader-f16");
+async function askBook() {
+  const can = await aiCan(), ready = can && await aiReady(), mb = Math.round(AI.files.reduce((t, f) => t + f.size, 0) / 1e6);
+  const died = !busy && localStorage.getItem("sv-ai"); if (died) localStorage.removeItem("sv-ai");
+  sheet(`<h2>Ask the handbook</h2><p class="quiet">Shows the handbook's own words for your question. Works with no internet; what you ask stays on this phone.</p>
+    ${died ? `<p><b>The phone closed the app while the AI was running,</b> most likely because memory ran short. Close other apps and try again, or remove the AI below. Asking works without it.</p>` : ""}
+    <form id="askForm"><input id="askQ" autocomplete="off" enterkeyhint="search" maxlength="300" aria-label="Your question" placeholder="How do I make creek water safe?" required><p></p><button>Ask</button></form>
+    <p id="aiSay" class="quiet" role="status"></p><div id="askOut"></div>
+    ${!can ? `<p class="quiet">The optional AI can't run on this device (an iPhone needs iOS 26 or newer). Asking works the same without it.</p>`
+      : ready ? `<p class="quiet">The AI is on this phone. <button class="plain" id="aiDel">Remove it (${mb} MB)</button></p>`
+      : `<h3>Add the AI (optional)</h3><p class="hint">It highlights the handbook lines that look closest to your question. It never writes its own answers, and asking works without it. One ${mb} MB download: use Wi-Fi and keep this open. Then it works with no internet.${standalone ? "" : " <b>Add it from the Home Screen app:</b> on iPhone that keeps its own copy."}</p><button id="aiGet">Add the AI (${mb} MB)</button>`}
+    <p id="aiMsg" class="quiet" role="status"></p><progress id="aiBar" max="1" value="0" hidden></progress>${CLOSE}`);
+  $("askQ").value = asked.q; drawAsked(); $("askQ").focus();
+  $("askForm").addEventListener("submit", e => {
+    e.preventDefault(); const q = $("askQ").value.trim(); if (!q) return;
+    asked = { q, found: findSections(parts ||= sections(book), q), picks: [], say: "" }; $("askQ").blur(); drawAsked();
+    if (ready && asked.found.length) pickLines(asked);
+  });
+  $("askOut").addEventListener("click", e => { const id = e.target.dataset.sec; if (id) { closeSheet(); $("book").contentWindow.postMessage({ open: id }, "*"); } });
+  $("aiGet")?.addEventListener("click", addAI);
+  $("aiDel")?.addEventListener("click", async () => { if (busy || !confirm("Remove the AI from this phone? You can add it again when you have internet.")) return;
+    for (const f of AI.files) await caches.delete(f.cache); askBook(); });
+}
+function drawAsked() {
+  if (!$("askOut") || !asked.found) return;
+  $("aiSay").textContent = asked.say;
+  $("askOut").innerHTML = asked.found.length ? `<ul id="found">` + asked.found.map((s, i) => {
+    const best = bestLines(s.text, asked.q, i ? 1 : 8), mine = asked.picks.filter(p => p.id === s.id).map(p => p.text);  // picks are added to the search's own lines and never replace them
+    return `<li><small>${esc(s.chapter)}</small><br><b>${esc(s.name)}</b>${s.text.split("\n").filter(l => best.includes(l) || mine.includes(l)).map(l => `<p>${mine.includes(l) ? `<mark>${esc(l)}</mark>` : esc(l)}</p>`).join("")}<button class="plain" data-sec="${esc(s.id)}">Read the whole page</button></li>`; }).join("") + `</ul><p class="hint">These are the closest matches, not the full story. Read the whole page before you act.</p>`
+    : "<p>No page fits that. Try other words, or use the search box at the top of the handbook.</p>";
+}
+async function pickLines(now) {  // the search's answer is already on screen; this only adds highlights
+  if (busy) { now.say = "The AI is still busy with your last question, so nothing is highlighted."; return drawAsked(); }
+  busy = true; now.say = "The AI is looking for the closest lines…"; drawAsked();
+  let engine; const lines = linesFor(now.found, now.q);
+  try {
+    localStorage.setItem("sv-ai", "1");  // still there on the next open = the phone killed the app
+    const { MLCEngine } = await import(new URL(AI.engine, location.href));
+    engine = new MLCEngine({ logLevel: "ERROR", appConfig: { cacheBackend: "cache", model_list: [{ model: AI.base, model_id: AI.name, model_lib: new URL(AI.lib, location.href).href, overrides: AI.overrides }] } });
+    await engine.reload(AI.name);  // shortcut: loaded and freed for each question (1-2 s) so the app stays light; keep it loaded if that feels slow
+    const r = await engine.chat.completions.create({ temperature: 0, max_tokens: 24, extra_body: { enable_thinking: false }, messages: [
+      { role: "system", content: "You find the lines of a handbook that answer a question. Reply with only the numbers of the best lines, at most 3, separated by commas. No other words." },
+      { role: "user", content: `Question: ${now.q}\n\nLines:\n${lines.map((l, i) => `${i + 1}. (${l.name.split(" › ").at(-1)}) ${l.text}`).join("\n")}\n\nQuestion: ${now.q}\nNumbers of the best lines:` }] });
+    now.picks = [...new Set(r.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>/, "").match(/\d+/g) || [])].map(n => lines[n - 1]).filter(Boolean).slice(0, 3);
+    now.say = now.picks.length ? "Highlighted: the lines the AI thinks are closest. It can pick the wrong ones, so read the rest too." : "The AI didn't find a line to highlight.";
+  } catch (e) { now.say = "The AI couldn't run just now. The handbook's lines are below."; console.warn(e); }
+  await engine?.unload().catch(() => {});
+  localStorage.removeItem("sv-ai"); busy = false; drawAsked();
+}
+async function addAI() {
+  if (busy) return; busy = true; $("aiGet").disabled = true;
+  navigator.storage?.persist?.().catch(() => {});  // ask the phone not to clear it when space runs low
+  const total = AI.files.reduce((t, f) => t + f.size, 0); let done = 0, note = "";
+  const step = n => { if ($("aiBar")) { $("aiBar").hidden = false; $("aiBar").value = n / total; $("aiMsg").textContent = `Downloading: ${Math.round(n / 1e6)} of ${Math.round(total / 1e6)} MB`; } };
+  try {
+    for (const f of AI.files) {  // files already kept are skipped, so a dropped download carries on where it stopped
+      if (!await aiFile(f)) {
+        const url = new URL(f.url, location.href), r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status);
+        const bytes = new Uint8Array(f.size), from = r.body.getReader(); let at = 0;
+        for (let x; !(x = await from.read()).done;) { if (at + x.value.length > f.size) throw new Error("unsafe"); bytes.set(x.value, at); at += x.value.length; step(done + at); }
+        const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("");
+        if (at !== f.size || sum !== f.sha256) throw new Error("unsafe");
+        await (await caches.open(f.cache)).put(new Request(url), new Response(bytes, { headers: { "Content-Type": f.type, "Content-Length": String(f.size) } }));
+      }
+      done += f.size; step(done);
+    }
+    note = "Ready. Ask it something.";
+  } catch (e) { note = e.message === "unsafe" ? "A file failed its safety check and was thrown away. Try again later." : e.name === "QuotaExceededError" ? "This phone doesn't have enough free space." : "The download stopped. Tap the button to carry on where it left off."; }
+  busy = false; if ($("askForm")) { await askBook(); $("aiMsg").textContent = note; }
 }
 
 // Locked folders: a personal link plus a PIN opens a session with the family folder service. It decides what each person
@@ -312,7 +449,7 @@ async function start() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   try {
     const r = await fetch("handbook.html"); if (!r.ok) throw new Error("HTTP " + r.status);
-    $("book").srcdoc = await r.text();
+    $("book").srcdoc = book = await r.text();
     $("msg").hidden = true; $("book").hidden = false; $("menuBtn").hidden = false;
     if (isLink(invited)) lockedFolders();
     else if (!standalone && !localStorage.getItem("sv-installTip")) { localStorage.setItem("sv-installTip", "1"); sheet(INSTALL + CLOSE); }
