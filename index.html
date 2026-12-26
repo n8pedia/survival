@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Survival">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1f3d2b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Mzm0oiGa9XGoujkX8RAOFVa48Yw+48aMfUoiaBBIvL0=' 'sha256-KT7GdsUCE2jqBDrXEM7oZjkMflWfMRiTkMtYiR2MNO8=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4kK3mu+ysN6UiXM882CQnNTJkfeOZu1HyINJIRlJgQY=' 'sha256-p0na5XqM7DCFN+aIQCTZqCtV87X+tejrukfl47E8Gp8=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -84,6 +84,8 @@ function sections(html) {  // every heading with its own text
   return out;
 }
 function findSections(all, question, n = 3) {  // BM25: rare words count more, long sections count less
+  // Details the handbook never mentions ("camping at 5500 feet") must not hide how long to boil water.
+  if (/\bboil/i.test(question) && /\b(water|creek|lake|river|stream|pond|feet|ft|minutes?|elevation|altitude)\b/i.test(question) && !/\b(cann|jar|egg|bean|potato|meat|syrup|sap)/i.test(question)) question = "boil water";
   const q = [...new Set(words(question.replace(/\b(hypothermia|frostbite)\b/gi, "$1 cold illness")))], mean = all.reduce((t, s) => t + s.size, 0) / all.length;
   const rare = Object.fromEntries(q.map(w => { const d = all.filter(s => s.tf[w]).length; return [w, Math.log(1 + (all.length - d + .5) / (d + .5))]; }));  // a word the handbook never uses counts against every page
   const full = q.reduce((t, w) => t + rare[w], 0);
@@ -108,7 +110,7 @@ function linesFor(found, question, room = 5000) {
 
 </script>
 <script>
-// Survival, phone edition (build 202612201644). The handbook is open to everyone and works offline. Locked folders live
+// Survival, phone edition (build 202612262218). The handbook is open to everyone and works offline. Locked folders live
 // in a separate private service, never on this site, and open only with a personal link and a PIN.
 // Nothing here goes online by itself: only the first visit, "Get the newest copy", "Add the AI" and "Locked folders" do.
 "use strict";
