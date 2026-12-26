@@ -1,5 +1,6 @@
-// Survival phone edition: the saved copy always opens first, so a device goes online only when someone taps something.
-// Keep this file unchanged between builds: browsers re-check it by themselves, and "Get the newest copy" in the page does the updating.
+// Survival phone edition: the saved copy always opens first. The page checks for a newer build and shows "Update available".
+// Browsers re-check this file by themselves, and any change to it makes them fetch a whole new copy without asking. So keep it
+// unchanged between builds. Changed once on 2026-12-26 on purpose, to move phones off copies too old to have the update check.
 const CACHE = "survival-app";
 const FILES = ["./", "./handbook.html", "./icon-180.png", "./icon-512.png"];
 

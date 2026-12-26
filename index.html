@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Survival">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1f3d2b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4kK3mu+ysN6UiXM882CQnNTJkfeOZu1HyINJIRlJgQY=' 'sha256-p0na5XqM7DCFN+aIQCTZqCtV87X+tejrukfl47E8Gp8=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4kK3mu+ysN6UiXM882CQnNTJkfeOZu1HyINJIRlJgQY=' 'sha256-IZWnNtVXQynMHs0SaoQkB8BCRt+yl708hmtPAxbXrQw=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -27,6 +27,8 @@
   button.plain { background: transparent; color: var(--accent); padding: 12px 4px; }
   #menuBtn { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); width: 48px; height: 48px; border-radius: 24px; padding: 0;
              background: var(--accent); color: var(--bg); font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.3); z-index: 2; }
+  #updBtn { position: fixed; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); height: 48px; border-radius: 24px; background: #f0c45c; color: #1c1a12;
+            box-shadow: 0 2px 8px rgba(0,0,0,.3); z-index: 2; }
   #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 3; }
   #sheet > div { background: var(--card); width: 100%; max-width: 520px; max-height: 92%; overflow: auto; border-radius: 16px 16px 0 0;
                  padding: 22px 20px calc(env(safe-area-inset-bottom) + 22px); }
@@ -51,6 +53,7 @@
 <div id="msg" class="screen"><h1>Survival</h1><p class="quiet">Opening…</p></div>
 <iframe id="book" sandbox="allow-scripts allow-modals" title="Survival handbook" hidden></iframe>
 <button id="menuBtn" aria-label="Menu" hidden>☰</button>
+<button id="updBtn" hidden>Update available</button>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
 <script>
 // Ask the handbook: finds the sections and lines that fit a question and shows them word for word. No network.
@@ -110,9 +113,10 @@ function linesFor(found, question, room = 5000) {
 
 </script>
 <script>
-// Survival, phone edition (build 202612262218). The handbook is open to everyone and works offline. Locked folders live
+// Survival, phone edition (build 202612262259). The handbook is open to everyone and works offline. Locked folders live
 // in a separate private service, never on this site, and open only with a personal link and a PIN.
-// Nothing here goes online by itself: only the first visit, "Get the newest copy", "Add the AI" and "Locked folders" do.
+// The only thing that goes online by itself is the check for a newer build (a 12-digit number from this same site). Everything
+// else waits for a tap: "Update available", "Get the newest copy", "Add the AI" and "Locked folders".
 "use strict";
 const GATE = "https://survival-gate.n8pedia.workers.dev";  // the family folder service; empty until it is online
 const $ = id => document.getElementById(id);
@@ -138,7 +142,7 @@ const INSTALL = `<h2>Keep it on this phone</h2><ol>
   <p class="quiet">On Android: Chrome menu › Add to Home screen.</p>`;
 
 function menu() {
-  sheet(`<h2>Survival</h2><p class="quiet">Saved on this device. Works with no internet, and goes online only when you tap something that needs it.</p>
+  sheet(`<h2>Survival</h2><p class="quiet">Saved on this device. Works with no internet. When there is internet, it only checks for a newer version; anything else waits for your tap.</p>
     <p><button id="askBtn">Ask the handbook</button></p><p><button id="homeBtn">My Home</button></p><p><button id="lockBtn">Locked folders</button></p>
     <p><button id="freshBtn">Get the newest copy</button></p><p id="freshMsg" class="quiet" role="status"></p><p><button id="shareBtn">Share this app</button></p>
     ${standalone ? "" : INSTALL}
@@ -149,6 +153,20 @@ function menu() {
   $("freshBtn").addEventListener("click", newest);
   $("shareBtn").addEventListener("click", () => sheet(`<h2>Share this app</h2><p>Point a phone's camera at this code and tap the link. It opens the free handbook, not your locked folders or My Home.</p><div class="qr"><svg width="296" height="296" class="segno"><path transform="scale(8)" class="qrline" stroke="#000" d="M4 4.5h7m1 0h1m2 0h2m1 0h3m1 0h1m1 0h1m1 0h7m-29 1h1m5 0h1m1 0h1m3 0h1m4 0h1m1 0h2m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m1 0h1m2 0h2m1 0h1m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m5 0h2m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h1m1 0h2m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m3 0h3m4 0h2m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-16 1h1m1 0h2m2 0h1m-20 1h1m2 0h11m2 0h2m1 0h3m2 0h1m1 0h3m-27 1h2m3 0h5m1 0h1m1 0h5m3 0h2m1 0h2m-27 1h1m1 0h1m2 0h2m1 0h5m1 0h1m4 0h1m3 0h1m1 0h1m-27 1h6m4 0h1m2 0h1m3 0h1m4 0h1m1 0h2m2 0h1m-29 1h1m1 0h1m3 0h1m2 0h1m1 0h3m2 0h1m1 0h1m1 0h1m1 0h2m4 0h1m-29 1h1m2 0h2m2 0h1m1 0h1m2 0h7m3 0h7m-29 1h1m1 0h1m2 0h2m6 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m-29 1h1m2 0h3m1 0h5m4 0h1m4 0h2m1 0h1m1 0h1m1 0h1m-26 1h2m1 0h2m2 0h2m2 0h2m9 0h1m-26 1h1m1 0h1m6 0h7m1 0h1m1 0h2m3 0h1m1 0h2m-28 1h3m1 0h5m2 0h1m3 0h2m1 0h2m1 0h5m2 0h1m-29 1h2m1 0h1m1 0h1m1 0h1m1 0h2m3 0h3m2 0h3m3 0h2m-27 1h2m1 0h5m1 0h1m3 0h3m1 0h1m2 0h8m-20 1h1m5 0h2m4 0h1m3 0h2m-26 1h7m1 0h1m2 0h2m1 0h4m1 0h2m1 0h1m1 0h2m-26 1h1m5 0h1m1 0h2m4 0h1m1 0h2m1 0h2m3 0h1m2 0h1m-28 1h1m1 0h3m1 0h1m1 0h1m1 0h1m2 0h2m1 0h1m2 0h7m1 0h2m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h2m3 0h2m6 0h1m4 0h1m-29 1h1m1 0h3m1 0h1m4 0h2m1 0h5m2 0h1m2 0h1m1 0h3m-29 1h1m5 0h1m2 0h2m4 0h1m2 0h1m2 0h1m3 0h2m1 0h1m-29 1h7m1 0h1m1 0h1m2 0h4m2 0h4"/></svg></div>${CLOSE}`));
 }
+
+let checked = 0;
+async function checkUpdate() {  // reopening the app keeps the saved copy, so say when a newer one is out; at most once an hour
+  if (!navigator.onLine || !$("updBtn").hidden || Date.now() - checked < 36e5) return;
+  try {
+    const r = await fetch("build.txt?fresh=" + Date.now(), { cache: "no-store" }), n = (await r.text()).trim();
+    if (!r.ok || !/^\d{12}$/.test(n)) return;
+    checked = Date.now();
+    $("updBtn").hidden = n <= "202612262259";
+  } catch (e) {}  // no internet after all: the saved copy works as always
+}
+$("updBtn").addEventListener("click", () => { menu(); newest(); });
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && checkUpdate());
+addEventListener("online", checkUpdate);
 
 async function newest() {  // all files or none, so a dropped connection never leaves half an update
   $("freshMsg").textContent = "Downloading…";
@@ -453,6 +471,7 @@ async function start() {
     const r = await fetch("handbook.html"); if (!r.ok) throw new Error("HTTP " + r.status);
     $("book").srcdoc = book = await r.text();
     $("msg").hidden = true; $("book").hidden = false; $("menuBtn").hidden = false;
+    checkUpdate();
     if (isLink(invited)) lockedFolders();
     else if (!standalone && !localStorage.getItem("sv-installTip")) { localStorage.setItem("sv-installTip", "1"); sheet(INSTALL + CLOSE); }
   } catch (e) {
