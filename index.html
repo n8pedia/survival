@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Survival">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1f3d2b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4kK3mu+ysN6UiXM882CQnNTJkfeOZu1HyINJIRlJgQY=' 'sha256-IZWnNtVXQynMHs0SaoQkB8BCRt+yl708hmtPAxbXrQw=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PkwJfEfy/UiVVUWwH/MtM8RQ/PNYIWf98q1OGvZqwK4=' 'sha256-n0X0HnzqhJ9o3KrjnUxRr6XGxbFH3bsPhaonmirYmFo=' 'sha256-8NZojdjAqwN0og+38pr28d0r37uIHxczi2IbUJnbe1A=' 'sha256-Bltycbur7MPksvWgMD3HEbDTf9xc9vLM0H1hf6gTB/s=' https://n8pedia.github.io/survival/ai-engine-0.2.89.js 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' https://survival-gate.n8pedia.workers.dev https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC/resolve/8c14ce481d4c692769976ad52afea453a102df19/ https://*.hf.co; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -18,19 +18,29 @@
   @media (prefers-color-scheme: dark) { :root { --bg: #151614; --ink: #ecebe6; --quiet: #a3a29b; --card: #1f201d; --line: #34352f; --accent: #8fc79f; } }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 17px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
-  #book { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  /* Only the panes scroll, never the page itself: on iPhone a drag on the page moved everything, and the top bar must stay clear of the clock. */
+  body { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; background: var(--card); }
+  @media (display-mode: standalone) { body { bottom: auto; height: 100vh; } }  /* iPhone Home Screen apps can measure 100% too short */
+  #bar { flex: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--card); border-bottom: 1px solid var(--line); }
+  #bar nav { display: flex; } #bar nav button { flex: 1; min-height: 48px; padding: 8px 4px; border-radius: 0; background: none; color: var(--quiet); border-bottom: 3px solid transparent; }
+  #bar nav button[aria-current] { color: var(--accent); border-color: var(--accent); }
+  #updBtn { display: block; width: 100%; border-radius: 0; background: #f0c45c; color: #1c1a12; }
+  #panes { flex: 1; position: relative; min-height: 0; }
+  #book, #home { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  #home { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; } #home > div { max-width: 620px; margin: 0 auto; padding: 18px 16px calc(env(safe-area-inset-bottom) + 32px); }
+  #home h2 { font-size: 19px; margin: 26px 0 8px; } #home h2:first-child { margin-top: 0; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .tiles button { text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 12px; line-height: 1.3; }
+  .tiles small { display: block; font-weight: 400; color: var(--quiet); font-size: 14px; margin-top: 2px; } .help button { border-left: 4px solid #d2553f; }
+  #home details { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin-bottom: 8px; } #home summary { padding: 12px; font-weight: 600; cursor: pointer; }
+  #home details button { display: block; width: 100%; text-align: left; background: none; color: var(--accent); border-top: 1px solid var(--line); border-radius: 0; font-weight: 400; }
   .screen { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 32px) 20px 40px; }
   h1 { font-size: 26px; margin: 0 0 8px; }
   p { margin: 0 0 14px; } .quiet { color: var(--quiet); font-size: 15px; }
   input { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
   button { font: inherit; font-weight: 600; padding: 12px 18px; border-radius: 10px; border: 0; background: var(--accent); color: var(--bg); cursor: pointer; }
   button.plain { background: transparent; color: var(--accent); padding: 12px 4px; }
-  #menuBtn { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); width: 48px; height: 48px; border-radius: 24px; padding: 0;
-             background: var(--accent); color: var(--bg); font-size: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.3); z-index: 2; }
-  #updBtn { position: fixed; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); height: 48px; border-radius: 24px; background: #f0c45c; color: #1c1a12;
-            box-shadow: 0 2px 8px rgba(0,0,0,.3); z-index: 2; }
   #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 3; }
-  #sheet > div { background: var(--card); width: 100%; max-width: 520px; max-height: 92%; overflow: auto; border-radius: 16px 16px 0 0;
+  #sheet > div { background: var(--card); width: 100%; max-width: 520px; max-height: calc(100% - env(safe-area-inset-top) - 12px); overflow: auto; overscroll-behavior: contain; border-radius: 16px 16px 0 0;
                  padding: 22px 20px calc(env(safe-area-inset-bottom) + 22px); }
   #sheet h2 { font-size: 20px; margin: 0 0 10px; }
   #sheet ol { padding-left: 22px; margin: 0 0 14px; } #sheet li { margin-bottom: 8px; }
@@ -50,10 +60,10 @@
 </style>
 </head>
 <body>
+<header id="bar" hidden><nav aria-label="Main"><button id="menuBtn" hidden>Home</button><button id="bookBtn">Handbook</button><button id="askBtn">Ask</button></nav>
+<button id="updBtn" hidden>Update available: tap to get it</button></header>
 <div id="msg" class="screen"><h1>Survival</h1><p class="quiet">Opening…</p></div>
-<iframe id="book" sandbox="allow-scripts allow-modals" title="Survival handbook" hidden></iframe>
-<button id="menuBtn" aria-label="Menu" hidden>☰</button>
-<button id="updBtn" hidden>Update available</button>
+<main id="panes" hidden><iframe id="book" sandbox="allow-scripts allow-modals" title="Survival handbook"></iframe><div id="home"></div></main>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div id="sheetBody"></div></div>
 <script>
 // Ask the handbook: finds the sections and lines that fit a question and shows them word for word. No network.
@@ -89,6 +99,9 @@ function sections(html) {  // every heading with its own text
 function findSections(all, question, n = 3) {  // BM25: rare words count more, long sections count less
   // Details the handbook never mentions ("camping at 5500 feet") must not hide how long to boil water.
   if (/\bboil/i.test(question) && /\b(water|creek|lake|river|stream|pond|feet|ft|minutes?|elevation|altitude)\b/i.test(question) && !/\b(cann|jar|egg|bean|potato|meat|syrup|sap)/i.test(question)) question = "boil water";
+  // "While camping" says where someone is, not what is wrong: unless they are planning, it must not pull a snake bite to the camping guides (same rule in tools\\chat\\app.py).
+  const bare = question.replace(/(\b(we are|we're|i am|i'm|while|when|after|during|on|out|at|in|our|my|a|an|the)\s+)*\b(camping|hiking|backpacking|hikes?|camp|campsite|campground)( trips?)?\b/gi, " ");
+  if (!/\b(pack|bring|take|plans?|planning|guides?|checklists?|lists?|prepare|ready|need for|nights?|weekend|kids and|before)\b/i.test(question) && words(bare).length) question = bare;
   const q = [...new Set(words(question.replace(/\b(hypothermia|frostbite)\b/gi, "$1 cold illness")))], mean = all.reduce((t, s) => t + s.size, 0) / all.length;
   const rare = Object.fromEntries(q.map(w => { const d = all.filter(s => s.tf[w]).length; return [w, Math.log(1 + (all.length - d + .5) / (d + .5))]; }));  // a word the handbook never uses counts against every page
   const full = q.reduce((t, w) => t + rare[w], 0);
@@ -113,7 +126,7 @@ function linesFor(found, question, room = 5000) {
 
 </script>
 <script>
-// Survival, phone edition (build 202612262259). The handbook is open to everyone and works offline. Locked folders live
+// Survival, phone edition (build 202612262322). The handbook is open to everyone and works offline. Locked folders live
 // in a separate private service, never on this site, and open only with a personal link and a PIN.
 // The only thing that goes online by itself is the check for a newer build (a 12-digit number from this same site). Everything
 // else waits for a tap: "Update available", "Get the newest copy", "Add the AI" and "Locked folders".
@@ -141,18 +154,40 @@ const INSTALL = `<h2>Keep it on this phone</h2><ol>
   <li>Open <b>Survival</b> from the Home Screen once while you still have internet. After that it works with no signal.</li></ol>
   <p class="quiet">On Android: Chrome menu › Add to Home screen.</p>`;
 
-function menu() {
-  sheet(`<h2>Survival</h2><p class="quiet">Saved on this device. Works with no internet. When there is internet, it only checks for a newer version; anything else waits for your tap.</p>
-    <p><button id="askBtn">Ask the handbook</button></p><p><button id="homeBtn">My Home</button></p><p><button id="lockBtn">Locked folders</button></p>
-    <p><button id="freshBtn">Get the newest copy</button></p><p id="freshMsg" class="quiet" role="status"></p><p><button id="shareBtn">Share this app</button></p>
-    ${standalone ? "" : INSTALL}
-    <p class="quiet">Phone edition: the handbook, glossary and supply calculator. Manuals, maps, books and the AI are on the full drive.</p>${CLOSE}`);
-  $("askBtn").addEventListener("click", askBook);
+// Home: every tile opens a page of the handbook. build.mjs refuses to build if one of these pages is missing.
+const HELP = [["c10-bleeding-control-and-tourniquets", "Heavy bleeding"], ["c10-cpr-and-choking", "CPR and choking"], ["c10-burns", "Burns"], ["c10-bites-stings-and-allergic-reactions", "Bites and stings"],
+  ["c10-heat-illness", "Too hot"], ["c10-cold-illness", "Too cold"], ["c10-fractures-sprains-and-dislocations", "Broken bones"], ["c14-75-if-you-are-lost-stop", "Lost"]];
+const TRIPS = [["c21-one-night-of-camping", "One night", "Camping, simple"], ["c21-a-weekend-of-camping", "A weekend", "2 or 3 nights"], ["c21-a-week-of-camping", "A week", "Water, food, staying clean"],
+  ["c21-camping-with-kids", "With kids", "Add-on for any trip"], ["c21-a-day-hike", "Day hike", "Out and back"], ["c21-road-trip-and-car-trouble", "Road trip", "And car trouble"], ["c21-before-any-trip", "Before you go", "Packing and trip plan"], ["c21-if-you-meet-a-bear", "Bears", "If you meet one"]];
+const ATHOME = [["c21-power-out-for-a-night-or-a-few-days", "Power out", "A night or a few days"], ["c21-leaving-home-in-a-hurry", "Leaving fast", "Ten-minute list"],
+  ["c21-two-weeks-at-home", "Two weeks in", "Storm or sickness"], ["c00-checklists-for-a-family-of-5", "Long haul", "First hour to year 1"]];
+const TOPICS = [["Water and food", ["c01", "c02", "c03", "c04", "c05", "c06"]], ["Shelter, power and tools", ["c08", "c07", "c12", "c11"]], ["Health and hygiene", ["c10", "c09"]], ["Maps and radio", ["c14", "c13"]],
+  ["Disasters and safety", ["c16", "c17", "c18", "c15"]], ["Planning and people", ["c00", "c21", "c19", "c20", "glossary"]]];
+const tiles = (list, cls = "") => `<div class="tiles ${cls}">` + list.map(([id, name, sub]) => `<button data-open="${id}">${name}${sub ? `<small>${sub}</small>` : ""}</button>`).join("") + `</div>`;
+function view(name) {  // the handbook stays laid out behind Home, so it keeps its place and can jump to a page
+  $("home").hidden = name !== "home"; $("book").style.visibility = name === "home" ? "hidden" : "visible";
+  $("menuBtn").toggleAttribute("aria-current", name === "home"); $("bookBtn").toggleAttribute("aria-current", name !== "home");
+}
+function openPage(id) { closeSheet(); view("book"); $("book").contentWindow.postMessage({ open: id }, "*"); }
+function menu() { closeSheet(); if (!$("home").hidden) $("home").scrollTop = 0; view("home"); }
+function drawHome() {
+  const title = id => esc((book.match(new RegExp(`<section class="chapter" id="${id}"><h1[^>]*>([^<]*)`))?.[1] || id).replace(/^\d+\.\s*/, "").replace(/&amp;/g, "&"));
+  $("home").innerHTML = `<div><h2>Need help now?</h2>${tiles(HELP, "help")}
+    <h2>Plan a trip</h2>${tiles(TRIPS)}
+    <h2>At home</h2>${tiles(ATHOME)}
+    <h2>Handbook by topic</h2>${TOPICS.map(([name, ids]) => `<details><summary>${name}</summary>${ids.map(id => `<button data-open="${id}">${title(id)}</button>`).join("")}</details>`).join("")}
+    <h2>Your family</h2><div class="tiles"><button id="homeBtn">My Home<small>Your plan and files</small></button><button id="lockBtn">Locked folders<small>Needs your link and PIN</small></button></div>
+    <h2>This app</h2><div class="tiles"><button id="freshBtn">Get the newest copy<small id="freshMsg" role="status">Needs internet</small></button><button id="shareBtn">Share this app<small>Show a code to scan</small></button></div>
+    <p></p>${standalone ? "" : `<details><summary>Keep it on this phone</summary><div style="padding:0 12px">${INSTALL}</div></details>`}
+    <p class="quiet">Saved on this device. Works with no internet. When there is internet, it only checks for a newer version; anything else waits for your tap. Manuals, maps and books are on the full drive.</p></div>`;
   $("homeBtn").addEventListener("click", myHome);
   $("lockBtn").addEventListener("click", lockedFolders);
   $("freshBtn").addEventListener("click", newest);
   $("shareBtn").addEventListener("click", () => sheet(`<h2>Share this app</h2><p>Point a phone's camera at this code and tap the link. It opens the free handbook, not your locked folders or My Home.</p><div class="qr"><svg width="296" height="296" class="segno"><path transform="scale(8)" class="qrline" stroke="#000" d="M4 4.5h7m1 0h1m2 0h2m1 0h3m1 0h1m1 0h1m1 0h7m-29 1h1m5 0h1m1 0h1m3 0h1m4 0h1m1 0h2m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m1 0h1m2 0h2m1 0h1m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m5 0h2m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m3 0h1m1 0h2m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m3 0h3m4 0h2m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-16 1h1m1 0h2m2 0h1m-20 1h1m2 0h11m2 0h2m1 0h3m2 0h1m1 0h3m-27 1h2m3 0h5m1 0h1m1 0h5m3 0h2m1 0h2m-27 1h1m1 0h1m2 0h2m1 0h5m1 0h1m4 0h1m3 0h1m1 0h1m-27 1h6m4 0h1m2 0h1m3 0h1m4 0h1m1 0h2m2 0h1m-29 1h1m1 0h1m3 0h1m2 0h1m1 0h3m2 0h1m1 0h1m1 0h1m1 0h2m4 0h1m-29 1h1m2 0h2m2 0h1m1 0h1m2 0h7m3 0h7m-29 1h1m1 0h1m2 0h2m6 0h1m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m-29 1h1m2 0h3m1 0h5m4 0h1m4 0h2m1 0h1m1 0h1m1 0h1m-26 1h2m1 0h2m2 0h2m2 0h2m9 0h1m-26 1h1m1 0h1m6 0h7m1 0h1m1 0h2m3 0h1m1 0h2m-28 1h3m1 0h5m2 0h1m3 0h2m1 0h2m1 0h5m2 0h1m-29 1h2m1 0h1m1 0h1m1 0h1m1 0h2m3 0h3m2 0h3m3 0h2m-27 1h2m1 0h5m1 0h1m3 0h3m1 0h1m2 0h8m-20 1h1m5 0h2m4 0h1m3 0h2m-26 1h7m1 0h1m2 0h2m1 0h4m1 0h2m1 0h1m1 0h2m-26 1h1m5 0h1m1 0h2m4 0h1m1 0h2m1 0h2m3 0h1m2 0h1m-28 1h1m1 0h3m1 0h1m1 0h1m1 0h1m2 0h2m1 0h1m2 0h7m1 0h2m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h2m3 0h2m6 0h1m4 0h1m-29 1h1m1 0h3m1 0h1m4 0h2m1 0h5m2 0h1m2 0h1m1 0h3m-29 1h1m5 0h1m2 0h2m4 0h1m2 0h1m2 0h1m3 0h2m1 0h1m-29 1h7m1 0h1m1 0h1m2 0h4m2 0h4"/></svg></div>${CLOSE}`));
 }
+$("home").addEventListener("click", e => { const id = e.target.closest("[data-open]")?.dataset.open; if (id) openPage(id); });
+$("bookBtn").addEventListener("click", () => $("home").hidden ? openPage("side") : view("book"));  // a second tap goes to the contents
+$("askBtn").addEventListener("click", () => askBook());
 
 let checked = 0;
 async function checkUpdate() {  // reopening the app keeps the saved copy, so say when a newer one is out; at most once an hour
@@ -161,15 +196,16 @@ async function checkUpdate() {  // reopening the app keeps the saved copy, so sa
     const r = await fetch("build.txt?fresh=" + Date.now(), { cache: "no-store" }), n = (await r.text()).trim();
     if (!r.ok || !/^\d{12}$/.test(n)) return;
     checked = Date.now();
-    $("updBtn").hidden = n <= "202612262259";
+    $("updBtn").hidden = n <= "202612262322";
   } catch (e) {}  // no internet after all: the saved copy works as always
 }
-$("updBtn").addEventListener("click", () => { menu(); newest(); });
+$("updBtn").addEventListener("click", newest);
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && checkUpdate());
 addEventListener("online", checkUpdate);
 
 async function newest() {  // all files or none, so a dropped connection never leaves half an update
-  $("freshMsg").textContent = "Downloading…";
+  const tell = t => { $("freshMsg").textContent = $("updBtn").textContent = t; };
+  tell("Downloading…");
   try {
     const got = await Promise.all(["./", "./handbook.html", "./icon-180.png", "./icon-512.png"].map(async f => {
       const r = await fetch(f + "?fresh=" + Date.now(), { cache: "no-store" });
@@ -179,7 +215,7 @@ async function newest() {  // all files or none, so a dropped connection never l
     const cache = await caches.open("survival-app");
     for (const [f, r] of got) await cache.put(f, r);
     location.reload();
-  } catch (e) { if ($("freshMsg")) $("freshMsg").textContent = "Couldn't download it. Your saved copy is unchanged."; }
+  } catch (e) { tell("Couldn't download it. Your saved copy is unchanged."); }
 }
 
 // My Home: this family's own plan and files. Kept only on this device (plan in localStorage, files in IndexedDB).
@@ -274,7 +310,7 @@ async function askBook() {
     asked = { q, found: findSections(parts ||= sections(book), q), picks: [], say: "" }; $("askQ").blur(); drawAsked();
     if (ready && asked.found.length) pickLines(asked);
   });
-  $("askOut").addEventListener("click", e => { const id = e.target.dataset.sec; if (id) { closeSheet(); $("book").contentWindow.postMessage({ open: id }, "*"); } });
+  $("askOut").addEventListener("click", e => { const id = e.target.dataset.sec; if (id) openPage(id); });
   $("aiGet")?.addEventListener("click", addAI);
   $("aiDel")?.addEventListener("click", async () => { if (busy || !confirm("Remove the AI from this phone? You can add it again when you have internet.")) return;
     for (const f of AI.files) await caches.delete(f.cache); askBook(); });
@@ -470,7 +506,8 @@ async function start() {
   try {
     const r = await fetch("handbook.html"); if (!r.ok) throw new Error("HTTP " + r.status);
     $("book").srcdoc = book = await r.text();
-    $("msg").hidden = true; $("book").hidden = false; $("menuBtn").hidden = false;
+    drawHome(); view("home");
+    $("msg").hidden = true; $("bar").hidden = $("panes").hidden = $("menuBtn").hidden = false;
     checkUpdate();
     if (isLink(invited)) lockedFolders();
     else if (!standalone && !localStorage.getItem("sv-installTip")) { localStorage.setItem("sv-installTip", "1"); sheet(INSTALL + CLOSE); }
